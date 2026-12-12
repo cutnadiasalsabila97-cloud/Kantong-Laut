@@ -1,0 +1,55 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/status-bar@6 @capacitor/assets@3
+
+      - name: Create Android project and icons
+        run: |
+          npx cap add android
+          npx capacitor-assets generate --android --iconBackgroundColor '#0A3D62' --iconBackgroundColorDark '#0A3D62'
+          npx cap sync android
+
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Name the file
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk KantongLaut.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KantongLaut-apk
+          path: KantongLaut.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          name: Kantong Laut v1.${{ github.run_number }}
+          body: Unduh KantongLaut.apk lalu pasang di HP Android.
+          files: KantongLaut.apk

@@ -1,0 +1,13 @@
+{
+  "appId": "com.kantonglaut.app",
+  "appName": "Kantong Laut",
+  "webDir": "www",
+  "backgroundColor": "#EAF4F9",
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0A3D62",
+      "overlaysWebView": false
+    }
+  }
+}
