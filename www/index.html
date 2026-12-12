@@ -154,6 +154,10 @@ ul{list-style:none}
 .wish.done .wish-b h3{text-decoration:line-through;text-decoration-thickness:1px;color:var(--ink-2)}
 .fund{font-size:13.5px;color:var(--ink-2);display:flex;justify-content:space-between;gap:10px}
 .fund b{color:var(--ink)}
+.fund b.save{color:var(--income)}
+.fund b.over{color:var(--expense)}
+.pr{text-align:right;flex:none}
+.pr small{display:block;font-size:12px;color:var(--ink-2)}
 
 /* tombol */
 .btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--btn-bg);background:var(--btn-bg);color:var(--btn-fg);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
@@ -593,6 +597,7 @@ function goalsHtml(){
       +(saved>0?'<p class="note">Jika dihapus, '+rp(saved)+' kembali ke saldo.</p>':'')+'</div></section>';
   }).join('');
 }
+function diffTag(w){var d=(w.actual||w.price)-w.price;return d<0?'<b class="save">Hemat '+rp(-d)+'</b>':d>0?'<b class="over">Lebih mahal '+rp(d)+'</b>':'<b>Sesuai perkiraan</b>'}
 function wishesHtml(){
   if(!data.wishes.length)return empty('boat','Belum ada daftar keinginan','Catat barang yang ingin kamu beli, lengkap dengan harganya, supaya bisa dibandingkan dengan saldomu.','Tambah keinginan');
   var bal=balance();
@@ -602,17 +607,18 @@ function wishesHtml(){
   var h=palCard('Daftar impian',canBuy?'Ada yang saldonya sudah cukup, tapi pikir-pikir dulu ya.':'Beli yang penting dulu, yang lain boleh sabar.');
   open.forEach(function(w){
     var ok=bal>=w.price,pct=Math.max(0,Math.min(1,bal/w.price));
-    h+='<section class="card wish"><div class="wish-t"><div class="wish-b"><h3>'+esc(w.name)+'</h3><span class="pill p'+(w.prio||2)+'">'+PRIO[w.prio||2]+'</span></div><span class="price">'+rp(w.price)+'</span></div>'
+    h+='<section class="card wish"><div class="wish-t"><div class="wish-b"><h3>'+esc(w.name)+'</h3><span class="pill p'+(w.prio||2)+'">'+PRIO[w.prio||2]+'</span></div><div class="pr"><small>Perkiraan</small><span class="price">'+rp(w.price)+'</span></div></div>'
       +'<div class="bar"><i style="width:'+Math.round(pct*100)+'%;background:'+(ok?'var(--income)':'var(--sea-bright)')+'"></i></div>'
       +'<p class="fund"><span>'+(ok?'Saldo cukup, boleh dibeli!':'Kurang <b>'+rp(w.price-bal)+'</b>')+'</span><span>Saldo '+rp(bal)+'</span></p>'
-      +'<div class="btns" style="margin-top:2px"><button class="btn sm" data-act="buy" data-id="'+esc(w.id)+'" data-confirm="'+(ok?'Catat pembelian?':'Saldo jadi minus. Lanjut?')+'">Sudah dibeli</button>'
+      +'<div class="btns" style="margin-top:2px"><button class="btn sm" data-act="buy" data-id="'+esc(w.id)+'">Sudah dibeli</button>'
       +'<button class="btn sm danger" data-act="del" data-col="wishes" data-id="'+esc(w.id)+'" data-confirm="Yakin hapus?">Hapus</button></div></section>';
   });
   if(!open.length)h+='<p class="muted">Semua keinginan sudah terbeli.</p>';
   if(done.length){
     h+='<button class="link" data-act="toggle-bought" style="text-align:left">'+(ui.showBought?'Sembunyikan':'Lihat')+' yang sudah terbeli ('+done.length+')</button>';
     if(ui.showBought)done.forEach(function(w){
-      h+='<section class="card wish done"><div class="wish-t"><div class="wish-b"><h3>'+esc(w.name)+'</h3><span class="pill ok">Dibeli '+parseYmd(w.doneAt).toLocaleDateString('id-ID',{day:'numeric',month:'short'})+'</span></div><span class="price">'+rp(w.price)+'</span></div>'
+      h+='<section class="card wish done"><div class="wish-t"><div class="wish-b"><h3>'+esc(w.name)+'</h3><span class="pill ok">Dibeli '+parseYmd(w.doneAt).toLocaleDateString('id-ID',{day:'numeric',month:'short'})+'</span></div><div class="pr"><small>Harga beli</small><span class="price">'+rp(w.actual||w.price)+'</span></div></div>'
+        +'<p class="fund"><span>Perkiraan '+rp(w.price)+'</span>'+diffTag(w)+'</p>'
         +'<div class="btns" style="margin-top:2px"><button class="btn sm ghost" data-act="unbuy" data-id="'+esc(w.id)+'" data-confirm="Batalkan pembelian?">Batalkan</button></div></section>';
     });
   }
@@ -671,6 +677,17 @@ function openWish(){
    +'<div><span class="l">Seberapa butuh</span><div class="chips">'+[1,2,3].map(function(p){return '<label class="chip"><input type="radio" name="prio" value="'+p+'"'+(p===2?' checked':'')+'><span>'+PRIO[p]+'</span></label>'}).join('')+'</div></div>'
    +'<p class="err" id="f-err" hidden></p><button class="btn block" type="submit">Simpan</button></form>','#w-name');
 }
+function openBuy(id){
+  var w=data.wishes.find(function(x){return x.id===id});if(!w)return;
+  sh={kind:'buy',id:id};
+  openSheet('Sudah dibeli',
+   '<form id="f-buy" novalidate><p class="hint"><b>'+esc(w.name)+'</b><br>Perkiraan harga '+rp(w.price)+'</p>'
+   +'<div><label class="l" for="b-amount">Harga sebenarnya</label><div class="money"><span>Rp</span><input class="amt" id="b-amount" name="amount" inputmode="numeric" autocomplete="off" value="'+nf.format(w.price)+'"></div></div>'
+   +'<div><label class="l" for="b-date">Tanggal beli</label><input class="field" type="date" id="b-date" name="date" value="'+ymd(new Date())+'"></div>'
+   +'<p class="hint">Saldo tersedia '+rp(balance())+'. Pembelian dicatat sebagai pengeluaran.</p>'
+   +'<p class="err" id="f-err" hidden></p><button class="btn block" type="submit">Catat pembelian</button></form>','#b-amount');
+  setTimeout(function(){var f=$('#b-amount');if(f)f.select()},80);
+}
 function fail(msg){var e=$('#f-err');if(e){e.textContent=msg;e.hidden=false}}
 var toastT;
 function toast(t){var el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){el.hidden=true},2200)}
@@ -709,20 +726,13 @@ document.addEventListener('click',async function(e){
     },'Target dihapus');
   }
   else if(a==='deposit'){openDeposit(b.dataset.id,b.dataset.m)}
-  else if(a==='buy'){
-    var w=data.wishes.find(function(x){return x.id===b.dataset.id});if(!w)return;
-    await safe(async function(){
-      var t=ymd(new Date());
-      await be.add('tx',{type:'expense',amount:w.price,category:'Belanja',note:w.name,date:t,ts:Date.now(),wishId:w.id});
-      await be.patch('wishes',w.id,{done:true,doneAt:t});
-    },'Dicatat, selamat berbelanja!');
-  }
+  else if(a==='buy'){openBuy(b.dataset.id)}
   else if(a==='unbuy'){
     var id2=b.dataset.id;
     await safe(async function(){
       var t=data.tx.filter(function(x){return x.wishId===id2});
       await Promise.all(t.map(function(x){return be.del('tx',x.id)}));
-      await be.patch('wishes',id2,{done:false,doneAt:''});
+      await be.patch('wishes',id2,{done:false,doneAt:'',actual:0});
     },'Pembelian dibatalkan');
   }
   else if(a==='toggle-bought'){ui.showBought=!ui.showBought;render()}
@@ -762,6 +772,15 @@ document.addEventListener('submit',async function(e){
     if(!wn)return fail('Isi nama barangnya dulu.');
     if(!pr)return fail('Isi perkiraan harganya.');
     if(await safe(function(){return be.add('wishes',{name:wn,price:pr,prio:Number(fd.get('prio'))||2,done:false,ts:Date.now()})},'Masuk daftar impian!'))closeSheet();
+  }else if(id==='f-buy'){
+    var bw=data.wishes.find(function(x){return x.id===sh.id});if(!bw)return closeSheet();
+    var bact=parseAmt(fd.get('amount'));if(!bact)return fail('Isi harga yang kamu bayar.');
+    var bdate=fd.get('date')||ymd(new Date()),best=bw.price,bid=bw.id,bname=bw.name;
+    var bok=await safe(async function(){
+      await be.add('tx',{type:'expense',amount:bact,category:'Belanja',note:bname,date:bdate,ts:Date.now(),wishId:bid});
+      await be.patch('wishes',bid,{done:true,doneAt:bdate,actual:bact});
+    },bact<best?'Hemat '+rp(best-bact)+', hebat!':'Dicatat, selamat berbelanja!');
+    if(bok)closeSheet();
   }
 });
 
