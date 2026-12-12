@@ -184,6 +184,25 @@ ul{list-style:none}
 .mrow-t .pill{margin:0}
 .mrow-d{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .mrow-d span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tbl-wrap{overflow-x:auto;margin:0 -2px;padding:0 2px}
+.t{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.t.wide{font-size:12px}
+.t.wide td:not(:first-child){white-space:nowrap}
+.t th{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);text-align:right;font-weight:700;padding:6px 4px;border-bottom:2px solid var(--line);white-space:nowrap}
+.t th:first-child,.t td:first-child{text-align:left}
+.t td{padding:9px 4px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+.t td:first-child{min-width:84px}
+.t td.d{color:var(--income);font-weight:600}
+.t td.k{color:var(--expense);font-weight:600}
+.t td small{display:block;color:var(--ink-2);font-size:11.5px;font-weight:400}
+.t tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0}
+.t tr.open td{background:var(--surface-2)}
+.t tr.pick{cursor:pointer}
+.t tr.pick:focus-visible{outline:3px solid var(--sea-bright);outline-offset:-3px}
+.t tr.sel td{background:var(--tint-sav)}
+.t .dash{color:var(--ink-2);opacity:.6;font-weight:400}
+.sh{font-family:var(--display);font-size:15px;margin:18px 0 4px}
+.stm-head{margin:2px 0 12px}
 .tab{border:0;background:none;border-radius:12px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:var(--ink-2)}
 .tab[aria-current="page"]{color:var(--sea);background:var(--tint-sav)}
 .fab{position:fixed;z-index:21;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(78px + env(safe-area-inset-bottom,0px));min-height:52px;padding:0 20px 0 16px;border-radius:99px;border:0;
@@ -333,7 +352,7 @@ var catVar=function(n){var i=CAT.expense.indexOf(n);return 'var(--c'+(i>=0?i+1:7
 var PRIO={1:'Penting',2:'Biasa',3:'Nanti dulu'};
 
 var data={tx:[],goals:[],wishes:[]};
-var ui={range:6,view:'home',month:ymd(new Date()).slice(0,7),filter:'all',ready:false,mode:'',loaded:{tx:false,goals:false,wishes:false},slow:false,showBought:false};
+var ui={stmt:'',range:6,view:'home',month:ymd(new Date()).slice(0,7),filter:'all',ready:false,mode:'',loaded:{tx:false,goals:false,wishes:false},slow:false,showBought:false};
 var be=null,sh={},lastFocus=null;
 
 /* ---------- penyimpanan ---------- */
@@ -550,6 +569,62 @@ function barChart(pts){
   });
   return s+'</svg><div class="legend"><span><i class="dot inc"></i>Masuk</span><span><i class="dot exp"></i>Keluar</span></div>';
 }
+var flow=function(x){return x.type==='income'?x.amount:-x.amount};
+var n0=function(v){return v?nf.format(Math.round(v)):'<span class="dash">\u2013</span>'};
+function ledger(ym){
+  var start=ym+'-01',opening=0,items=[];
+  data.tx.forEach(function(x){if(!x.date)return;if(x.date<start)opening+=flow(x);else if(x.date.indexOf(ym)===0)items.push(x)});
+  items.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0)});
+  var bal=opening,debit=0,kredit=0;
+  var lines=items.map(function(x){var f=flow(x);bal+=f;if(f>0)debit+=f;else kredit+=-f;return {x:x,d:f>0?f:0,k:f<0?-f:0,bal:bal}});
+  return {opening:opening,debit:debit,kredit:kredit,closing:bal,lines:lines};
+}
+function curStm(){return /^\d{4}-\d{2}$/.test(ui.stmt)?ui.stmt:ymd(new Date()).slice(0,7)}
+function recapTable(rows,sel){
+  var L=rows.slice().reverse().map(function(r){return {r:r,g:ledger(r.m)}}),td=0,tk=0;
+  L.forEach(function(o){td+=o.g.debit;tk+=o.g.kredit});
+  var body=L.map(function(o){
+    return '<tr class="pick'+(o.r.m===sel?' sel':'')+'" tabindex="0" role="button" data-act="pick-month" data-m="'+o.r.m+'" aria-label="Lihat laporan '+monthLabel(o.r.m)+'"><td><b>'+esc(o.r.d.toLocaleDateString('id-ID',{month:'short',year:'numeric'}))+'</b></td><td class="d">'+n0(o.g.debit)+'</td><td class="k">'+n0(o.g.kredit)+'</td><td>'+nf.format(Math.round(o.g.closing))+'</td></tr>';
+  }).join('');
+  return '<section class="card"><h2>Rekap per bulan</h2><div class="tbl-wrap"><table class="t"><thead><tr><th>Bulan</th><th>Debit</th><th>Kredit</th><th>Saldo akhir</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td>Total</td><td class="d">'+n0(td)+'</td><td class="k">'+n0(tk)+'</td><td>'+nf.format(Math.round(L[0].g.closing))+'</td></tr></tfoot></table></div>'
+    +'<p class="note">Dalam rupiah. Debit adalah uang masuk, kredit adalah uang keluar termasuk setoran tabungan. Ketuk satu bulan untuk melihat laporannya.</p></section>';
+}
+function stSection(title,items,total,cls){
+  var rowsH=items.length?items.map(function(it){return '<tr><td>'+esc(it.n)+'</td><td class="'+cls+'">'+nf.format(Math.round(it.v))+'</td></tr>'}).join(''):'<tr><td colspan="2" class="muted" style="text-align:left">Tidak ada</td></tr>';
+  return '<h3 class="sh">'+title+'</h3><table class="t"><tbody>'+rowsH+'</tbody><tfoot><tr><td>Total</td><td class="'+cls+'">'+nf.format(Math.round(total))+'</td></tr></tfoot></table>';
+}
+function statementHtml(ym){
+  var g=ledger(ym),inc={},exp={},sav={},wd=0;
+  g.lines.forEach(function(o){var x=o.x,c;
+    if(x.type==='income'){c=x.category||'Lainnya';inc[c]=(inc[c]||0)+x.amount}
+    else if(x.type==='expense'){c=x.category||'Lainnya';exp[c]=(exp[c]||0)+x.amount}
+    else if(x.type==='saving'){var gl=data.goals.find(function(k){return k.id===x.goalId}),nm=gl?gl.name:'Tabungan';if(x.amount>=0)sav[nm]=(sav[nm]||0)+x.amount;else wd+=-x.amount}
+  });
+  var toList=function(m,pre){return Object.keys(m).map(function(k){return {n:pre+k,v:m[k]}}).sort(function(a,b){return b.v-a.v})};
+  var deb=toList(inc,'');if(wd)deb.push({n:'Tabungan diambil',v:wd});
+  var kre=toList(exp,'').concat(toList(sav,'Setoran tabungan \u00B7 '));
+  var sur=g.debit-g.kredit,mn=monthLabel(ym);
+  var h='<section class="card" id="stmt"><div class="card-h"><h2>Laporan keuangan</h2><button class="link" data-act="goto-month" data-m="'+ym+'">Lihat di Catatan</button></div>'
+    +'<div class="month-nav stm-head"><button class="x" data-act="stm" data-k="-1" aria-label="Bulan sebelumnya">'+I('left')+'</button><b>'+mn+'</b><button class="x" data-act="stm" data-k="1" aria-label="Bulan berikutnya">'+I('right')+'</button></div>'
+    +'<dl class="rows"><div><dt>Saldo awal</dt><dd>'+rp(g.opening)+'</dd></div>'
+    +'<div><dt><i class="dot inc"></i>Total debit (uang masuk)</dt><dd style="color:var(--income)">'+rp(g.debit)+'</dd></div>'
+    +'<div><dt><i class="dot exp"></i>Total kredit (uang keluar)</dt><dd style="color:var(--expense)">'+rp(g.kredit)+'</dd></div>'
+    +'<div><dt>Saldo akhir</dt><dd>'+rp(g.closing)+'</dd></div>'
+    +'<div><dt>'+(sur>=0?'Surplus':'Defisit')+' bulan ini</dt><dd><span class="pill '+(sur>=0?'ok':'p1')+'" style="margin:0">'+rp(Math.abs(sur))+'</span></dd></div></dl>';
+  if(!g.lines.length)return h+'<p class="muted" style="margin-top:12px">Belum ada catatan di bulan ini.</p></section>';
+  h+=stSection('Debit \u00B7 uang masuk',deb,g.debit,'d')+stSection('Kredit \u00B7 uang keluar',kre,g.kredit,'k');
+  h+='<h3 class="sh">Buku kas</h3><div class="tbl-wrap"><table class="t wide"><thead><tr><th>Keterangan</th><th>Debit</th><th>Kredit</th><th>Saldo</th></tr></thead><tbody>'
+    +'<tr class="open"><td><b>Saldo awal</b><small>1 '+esc(mn)+'</small></td><td></td><td></td><td>'+nf.format(Math.round(g.opening))+'</td></tr>'
+    +g.lines.map(function(o){
+      var x=o.x,title,cat;
+      if(x.type==='saving'){var gl=data.goals.find(function(k){return k.id===x.goalId});title=(x.amount>=0?'Setoran ':'Penarikan ')+(gl?gl.name:'tabungan');cat='Tabungan'}
+      else{title=x.note||x.category||'Tanpa catatan';cat=x.category||''}
+      return '<tr><td><b>'+esc(title)+'</b><small>'+parseYmd(x.date).toLocaleDateString('id-ID',{day:'numeric',month:'short'})+(cat?' \u00B7 '+esc(cat):'')+'</small></td><td class="d">'+n0(o.d)+'</td><td class="k">'+n0(o.k)+'</td><td>'+nf.format(Math.round(o.bal))+'</td></tr>';
+    }).join('')
+    +'</tbody><tfoot><tr><td>Saldo akhir</td><td class="d">'+n0(g.debit)+'</td><td class="k">'+n0(g.kredit)+'</td><td>'+nf.format(Math.round(g.closing))+'</td></tr></tfoot></table></div>'
+    +'<p class="note">Geser tabel ke samping bila terpotong. Dalam rupiah.</p></section>';
+  return h;
+}
 function monthHtml(){
   if(!data.tx.length)return empty('waves','Belum ada rekap bulanan','Catat transaksi dulu, nanti rekap tiap bulan muncul di sini.','Catat sekarang');
   var rows=monthRows(),n=rows.length,cur=rows[n-1],prev=rows[n-2],say;
@@ -558,12 +633,8 @@ function monthHtml(){
   var h=palCard('Dibanding bulan lalu',say);
   h+='<div class="chips" role="group" aria-label="Rentang bulan">'+[6,12].map(function(k){return '<button class="fchip" data-act="range" data-n="'+k+'" aria-pressed="'+(ui.range===k)+'">'+k+' bulan</button>'}).join('')+'</div>';
   h+='<section class="card"><h2>Masuk dan keluar</h2>'+barChart(rows.map(function(r){return {label:r.d.toLocaleDateString('id-ID',{month:'short'}),inc:r.inc,exp:r.exp}}))+'</section>';
-  h+='<section class="card"><h2>Rekap per bulan</h2>'+rows.slice().reverse().map(function(r){
-    var net=r.inc-r.exp-r.sav,any=r.inc||r.exp||r.sav;
-    return '<button class="mrow" data-act="goto-month" data-m="'+r.m+'" aria-label="Buka catatan '+monthLabel(r.m)+'"><span class="mrow-t"><b>'+monthLabel(r.m)+'</b>'
-      +(any?'<span class="pill '+(net>=0?'ok':'p1')+'">'+(net>=0?'Sisa ':'Minus ')+rp(Math.abs(net))+'</span>':'<span class="muted">Belum ada catatan</span>')+'</span>'
-      +(any?'<span class="mrow-d"><span><i class="dot inc"></i>'+rp(r.inc)+'</span><span><i class="dot exp"></i>'+rp(r.exp)+'</span><span><i class="dot sav"></i>'+rp(r.sav)+'</span></span>':'')+'</button>';
-  }).join('')+'<p class="note">Sisa = masuk dikurangi keluar dan ditabung. Ketuk satu bulan untuk melihat catatannya.</p></section>';
+  var stm=curStm();
+  h+=recapTable(rows,stm)+statementHtml(stm);
   var cats={},totExp=0;
   rows.forEach(function(r){r.list.filter(function(x){return x.type==='expense'}).forEach(function(x){var c=x.category||'Lainnya';cats[c]=(cats[c]||0)+x.amount;totExp+=x.amount})});
   var arr=Object.keys(cats).map(function(k){return {n:k,v:cats[k]}}).sort(function(a,b){return b.v-a.v}).slice(0,6);
@@ -710,6 +781,8 @@ document.addEventListener('click',async function(e){
   else if(a==='month'){ui.month=shiftMonth(ui.month,Number(b.dataset.k));render()}
   else if(a==='filter'){ui.filter=b.dataset.f;render()}
   else if(a==='range'){ui.range=Number(b.dataset.n)||6;render()}
+  else if(a==='pick-month'){ui.stmt=b.dataset.m;render();var st=$('#stmt');if(st)st.scrollIntoView({behavior:'smooth',block:'start'})}
+  else if(a==='stm'){ui.stmt=shiftMonth(curStm(),Number(b.dataset.k));render()}
   else if(a==='goto-month'){ui.month=b.dataset.m;ui.filter='all';ui.view='tx';render();window.scrollTo(0,0)}
   else if(a==='tx-type'){
     sh.type=b.dataset.t;
@@ -742,6 +815,7 @@ document.addEventListener('input',function(e){
   if(t.classList&&t.classList.contains('amt')){var n=parseAmt(t.value);t.value=n?nf.format(n):'';var er=$('#f-err');if(er)er.hidden=true}
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#scrim').hidden)closeSheet()});
+document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr[data-act]')){e.preventDefault();e.target.click()}});
 $('#scrim').addEventListener('mousedown',function(e){if(e.target===this)closeSheet()});
 document.addEventListener('submit',async function(e){
   e.preventDefault();
